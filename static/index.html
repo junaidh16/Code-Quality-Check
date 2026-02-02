@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blue Prism Auditor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+    <div class="background-glob"></div>
+
+    <!-- Landing Page -->
+    <section id="landing-page">
+        <!-- <img id="landing-image" src="/static/Loader/ezgif-frame-001.jpg" alt="Interactive Background"> -->
+        <canvas id="ai-globe"></canvas>
+        <div class="landing-content">
+            <h1>Blue Prism <span class="highlight">Auditor</span></h1>
+            <p>AI-Powered Optimization</p>
+            <button id="start-btn" onclick="enterApp()">Get Started</button>
+        </div>
+    </section>
+
+    <div class="container hidden" id="main-app">
+        <header onclick="exitApp()" style="cursor: pointer;">
+            <h1>Blue Prism <span class="highlight">Auditor</span></h1>
+            <p class="subtitle">AI-Powered Code Review & Optimization</p>
+        </header>
+
+        <main>
+            <section id="upload-section" class="card">
+                <div class="tabs">
+                    <button class="tab-btn active" data-tab="upload" onclick="switchTab('upload')">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Upload File
+                    </button>
+                    <button class="tab-btn" data-tab="paste" onclick="switchTab('paste')">
+                        <i class="fa-regular fa-clipboard"></i> Paste XML
+                    </button>
+                </div>
+
+                <div id="tab-upload" class="tab-content active">
+                    <div id="drop-zone" class="drop-zone">
+                        <div class="icon-container">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <h3>Drag & Drop your XML file here</h3>
+                        <p>or</p>
+                        <input type="file" id="file-input" accept=".xml" hidden onchange="handleFiles(this.files)">
+                        <button class="btn primary" onclick="document.getElementById('file-input').click()">Browse
+                            Files</button>
+                        <p class="limit-text">Supported format: .xml</p>
+                    </div>
+                </div>
+
+                <div id="tab-paste" class="tab-content hidden-tab">
+                    <div id="editor-container"
+                        style="width: 100%; height: 400px; border: 1px solid #3c3c3c; border-radius: 6px;"></div>
+                    <div class="actions">
+                        <button id="analyze-btn" class="btn primary" onclick="handlePasteAnalysis()" disabled>
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Analyze Code
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Monaco Editor Loader -->
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+
+            <div id="loader" class="hidden">
+                <div class="scanner"></div>
+                <div class="scan-text">Analyzing Logic Flow...</div>
+                <div class="scan-subtext">Checking for naming conventions and best practices</div>
+            </div>
+
+            <section id="results-section" class="hidden">
+                <div class="summary-card fade-in">
+                    <div class="score-container">
+                        <svg class="progress-ring" width="120" height="120">
+                            <circle class="progress-ring__circle" stroke="white" stroke-width="8" fill="transparent"
+                                r="52" cx="60" cy="60" />
+                        </svg>
+                        <div class="score-text">
+                            <span id="score-value">0</span>
+                            <span class="score-label">Quality Score</span>
+                        </div>
+                    </div>
+                    <div class="summary-text-container">
+                        <h2>Audit Summary</h2>
+                        <p id="summary-text">Analysis complete.</p>
+                        <div class="meta-info">
+                            <span id="source-name" class="tag"><i class="fa-regular fa-file-code"></i> file.xml</span>
+                            <span class="tag success"><i class="fa-solid fa-check"></i> Analysis Done</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="actions-bar fade-in stagger-1">
+                    <button id="download-btn" class="btn secondary"><i class="fa-solid fa-download"></i> Download Fixed
+                        XML</button>
+                    <button id="reset-btn" class="btn ghost" onclick="resetUI()"><i
+                            class="fa-solid fa-arrow-rotate-right"></i> Audit Another</button>
+                </div>
+
+                <div class="issues-container">
+                    <h3 class="fade-in stagger-2">Identified Issues</h3>
+                    <div id="issues-list" class="grid-list"></div>
+                </div>
+
+                <!-- Visualization Section inside Results -->
+                <div class="visualization-container hidden" id="viz-container">
+                    <div class="viz-header">
+                        <h3>Process Map</h3>
+                        <div class="legend">
+                            <span class="legend-item"><span class="dot normal"></span> Healthy</span>
+                            <span class="legend-item"><span class="dot issue"></span> Issue Found</span>
+                        </div>
+                    </div>
+                    <div class="viz-body">
+                        <div id="mermaid-graph" class="graph-area"></div>
+                        <div id="node-details-panel" class="details-panel hidden">
+                            <h4>Stage Details</h4>
+                            <div id="node-props"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>&copy; 2025 Blue Prism Auditor AI</p>
+        </footer>
+    </div>
+    <!-- Diff View Modal (Moved to root to fix positioning) -->
+    <div id="diff-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Review Changes</h2>
+                <button class="icon-btn" onclick="closeDiffView()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="diff-editor-container"></div>
+            <div class="modal-footer">
+                <button class="btn ghost" onclick="closeDiffView()">Back</button>
+                <button id="modal-download-btn" class="btn primary">
+                    <i class="fa-solid fa-download"></i> Confirm & Download
+                </button>
+            </div>
+        </div>
+    </div>
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        window.mermaid = mermaid;
+    </script>
+    <script src="/static/script.js"></script>
+</body>
+
+</html>

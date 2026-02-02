@@ -1,0 +1,9 @@
+strands-agents
+boto3
+lxml
+requests
+python-dotenv
+fastapi
+uvicorn
+python-multipart
+aiofiles

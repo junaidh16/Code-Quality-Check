@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process
+    name="Sample Order Processing"
+    version="1.0"
+    bpversion="6.9.0"
+    narrative="Demonstrates a basic Blue Prism process with queue handling">
+
+    <!-- ========== START ========== -->
+    <stage stageid= name= type=>
+        <display x="15" y="-90"/>
+        <onsuccess>get-item</onsuccess>
+    </stage>
+
+    <!-- ========== GET QUEUE ITEM ========== -->
+    <stage stageid='get-item', name="Get Next Item" type="Queue">
+        <display x="15" y="-30"/>
+        <onsuccess>login</onsuccess>
+        <onempty>close-down</onempty>
+        <onexception>mark-exception</onexception>
+    </stage>
+
+    <!-- ========== LOGIN ========== -->
+    <stage stageid="login" name="Login Application" type="Action">
+        <display x="15" y="45"/>
+        <onsuccess>process-item</onsuccess>
+        <onexception>mark-exception</onexception>
+    </stage>
+
+    <!-- ========== MAIN WORK ========== -->
+    <stage stageid="process-item" name="Process Order" type="Action">
+        <display x="15" y="105"/>
+        <onsuccess>mark-complete</onsuccess>
+        <onexception>mark-exception</onexception>
+    </stage>
+
+    <!-- ========== MARK COMPLETE ========== -->
+    <stage stageid="mark-complete" name="Mark Item Complete" type="Queue">
+        <display x="15" y="165"/>
+        <onsuccess>get-item</onsuccess>
+    </stage>
+
+    <!-- ========== MARK EXCEPTION ========== -->
+    <stage stageid="mark-exception" name="Mark Item Exception" type="Queue">
+        <display x="150" y="165"/>
+        <exceptiontype>Business</exceptiontype>
+        <exceptionreason>Processing Failed</exceptionreason>
+        <onsuccess>get-item</onsuccess>
+    </stage>
+
+    <!-- ========== CLOSE DOWN ========== -->
+    <stage stageid="close-down" name="Close Down" type="End">
+        <display x="15" y="240"/>
+    </stage>
+
+</process>
