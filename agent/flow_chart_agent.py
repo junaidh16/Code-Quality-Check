@@ -5,7 +5,7 @@ load_dotenv()
 from strands import Agent
 from strands.models import BedrockModel
 # 1. ADD 'read_file_content' to imports
-from tools_xml import audit_blue_prism_file, save_corrected_xml, read_file_content 
+from .tools_xml import audit_blue_prism_file, save_corrected_xml, read_file_content 
 
 def get_chart_agent():
     model = BedrockModel(

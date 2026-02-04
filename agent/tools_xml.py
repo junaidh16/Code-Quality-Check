@@ -35,23 +35,21 @@ def audit_blue_prism_file(file_path: str):
             stage_name = stage.get('name')
             
             # Check links
-            # Links are usually in <onsuccess> -> <stageid>... </stageid> (or sometimes just the text of the element depending on BP version, usually text)
-            # Assuming standard BP XML where onsuccess contains the target stage ID.
-            
             links = []
             onsuccess = stage.find('onsuccess')
             if onsuccess is not None:
-                links.append(onsuccess.text)
+                links.append(onsuccess)
                 
             ontrue = stage.find('ontrue')
             if ontrue is not None:
-                links.append(ontrue.text)
+                links.append(ontrue)
                 
             onfalse = stage.find('onfalse')
             if onfalse is not None:
-                links.append(onfalse.text)
+                links.append(onfalse)
             
-            for target_id in links:
+            for link_element in links:
+                target_id = link_element.text
                 if target_id in stages:
                     target_stage = stages[target_id]
                     target_type = target_stage.get('type')
@@ -59,9 +57,35 @@ def audit_blue_prism_file(file_path: str):
                     
                     if stage_type in ['Action', 'Calculation', 'MultiCalculation']:
                         if target_type in ['Data', 'Collection']:
-                             issues.append(f"Logic Error: Stage '{stage_name}' ({stage_type}) links to '{target_name}' ({target_type}). This is invalid flow.")
+                             # Capture line number from the link element (the onsuccess/ontrue/onfalse tag)
+                             # or the stage itself if link element has no line info (fallback)
+                             line_number = link_element.sourceline if hasattr(link_element, 'sourceline') else stage.sourceline
+                             
+                             # Extract raw snippet
+                             # Read file lines if not already read
+                             if 'file_lines' not in locals():
+                                 with open(file_path, 'r', encoding='utf-8') as f:
+                                     file_lines = f.readlines()
+                             
+                             snippet = ""
+                             if line_number and 0 <= line_number - 1 < len(file_lines):
+                                 snippet = file_lines[line_number - 1].strip()
 
-        return issues if issues else "No logic flow issues found."
+                             issues.append({
+                                 "title": "Invalid Flow Logic",
+                                 "description": f"Stage '{stage_name}' ({stage_type}) links to '{target_name}' ({target_type}). Data stages cannot be part of the control flow.",
+                                 "lineNumber": line_number,
+                                 "severity": "High",
+                                 "category": "Logic",
+                                 "metadata": {
+                                     "stage_id": stage.get('stageid'),
+                                     "stage_name": stage_name,
+                                     "snippet": snippet
+                                 }
+                             })
+
+        import json
+        return json.dumps(issues) if issues else "[]"
 
     except Exception as e:
         return f"Error auditing XML: {str(e)}"

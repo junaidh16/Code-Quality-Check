@@ -15,6 +15,12 @@
 </head>
 
 <body>
+    <script>
+        // Prevent FOUC: Add class immediately if returning user
+        if (sessionStorage.getItem('seenLanding') === 'true' || window.location.hash) {
+            document.documentElement.classList.add('skip-landing');
+        }
+    </script>
     <div class="background-glob"></div>
 
     <!-- Landing Page -->
@@ -56,6 +62,9 @@
                         <button class="btn primary" onclick="document.getElementById('file-input').click()">Browse
                             Files</button>
                         <p class="limit-text">Supported format: .xml</p>
+                        <div id="file-info" class="hidden" style="margin-top: 1rem; color: #a5f3fc;">
+                            <i class="fa-regular fa-file-code"></i> <span id="selected-filename">filename.xml</span>
+                        </div>
                     </div>
                 </div>
 
@@ -67,6 +76,46 @@
                             <i class="fa-solid fa-wand-magic-sparkles"></i> Analyze Code
                         </button>
                     </div>
+                </div>
+
+                <!-- User Instructions Toggle & Section -->
+                <div class="instructions-section" style="margin-top: 1.5rem;">
+                    <button id="toggle-instructions-btn" class="btn secondary" onclick="toggleInstructions()">
+                        <i class="fa-solid fa-pen-to-square"></i> Add Custom Instructions
+                    </button>
+
+                    <div id="instructions-container" class="instructions-box hidden" style="margin-top: 1rem;">
+                        <!-- Quick Prompts -->
+                        <div class="quick-prompts"
+                            style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.8rem;">
+                            <span class="chip"
+                                onclick="addInstruction('Check for strict naming conventions on all stages.')">Naming
+                                Conventions</span>
+                            <span class="chip"
+                                onclick="addInstruction('Ensure every page has proper Exception Handling blocks.')">Exception
+                                Handling</span>
+                            <span class="chip"
+                                onclick="addInstruction('Identify any dead code or unreachable pages.')">Dead
+                                Code</span>
+                            <span class="chip"
+                                onclick="addInstruction('Verify that loops have a maximum retry count.')">Loop
+                                Safety</span>
+                        </div>
+
+                        <label for="user-instructions"
+                            style="display:block; margin-bottom:0.5rem; color:#94a3b8; font-size:0.9rem;">
+                            Specific Audit Criteria (Optional)
+                        </label>
+                        <textarea id="user-instructions"
+                            placeholder="Type your own instructions or select a quick prompt above..."
+                            style="width:100%; padding:1rem; border-radius:0.5rem; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1); color:white; min-height:80px; resize:vertical; font-family:inherit;"></textarea>
+                    </div>
+                </div>
+
+                <div id="upload-actions" class="actions hidden" style="margin-top: 15px;">
+                    <button id="analyze-upload-btn" class="btn primary" onclick="handleFileAnalysis()">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> Analyze File
+                    </button>
                 </div>
             </section>
 

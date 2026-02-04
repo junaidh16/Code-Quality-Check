@@ -10,9 +10,15 @@ const sourceNameDisplay = document.getElementById('source-name');
 const downloadBtn = document.getElementById('download-btn');
 const xmlInput = document.getElementById('xml-input');
 const analyzeBtn = document.getElementById('analyze-btn');
+const analyzeUploadBtn = document.getElementById('analyze-upload-btn');
+const userInstructions = document.getElementById('user-instructions');
+let selectedFile = null;
 
 // --- 1. Tab Logic (Global) ---
 function switchTab(tabId) {
+    // Update URL hash without reloading
+    window.history.replaceState(null, null, `#${tabId}`);
+
     // Buttons
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.tab === tabId);
@@ -30,6 +36,43 @@ function switchTab(tabId) {
         }, 10);
     }
 }
+
+// --- Route Handler ---
+function checkRoute() {
+    const hash = window.location.hash.replace('#', '');
+    const landing = document.getElementById('landing-page');
+
+    // Check if user has seen landing page or explicit hash
+    if (sessionStorage.getItem('seenLanding') === 'true' || hash) {
+        if (landing) {
+            landing.style.display = 'none'; // Skip animation
+        }
+        const mainApp = document.getElementById('main-app');
+        if (mainApp) {
+            mainApp.classList.remove('hidden');
+            // Force visibility of children (Header, Main, Sections)
+            // They might be hidden by 'waiting-to-pop' or default opacity if enterApp was skipped
+            const children = mainApp.querySelectorAll('header, main, section');
+            children.forEach(child => {
+                child.classList.remove('waiting-to-pop');
+                child.style.opacity = '1';
+                child.style.transform = 'none';
+            });
+            // Ensure title is visible
+            const title = mainApp.querySelector('header h1');
+            if (title) title.style.opacity = '1';
+        }
+    }
+
+    if (hash === 'paste') {
+        switchTab('paste');
+    } else {
+        switchTab('upload');
+    }
+}
+
+window.addEventListener('load', checkRoute);
+
 
 // --- 2. Monaco Editor Initialization ---
 let editor; // Global editor instance
@@ -119,9 +162,38 @@ async function handleFiles(files) {
         return;
     }
 
+    // Update UI to show selected file
+    selectedFile = file;
+    const fileInfo = document.getElementById('file-info');
+    const fileNameSpan = document.getElementById('selected-filename');
+    const uploadActions = document.getElementById('upload-actions');
+
+    if (fileInfo && fileNameSpan) {
+        fileNameSpan.textContent = file.name;
+        fileInfo.classList.remove('hidden');
+    }
+
+    if (uploadActions) {
+        uploadActions.classList.remove('hidden');
+    }
+}
+
+async function handleFileAnalysis() {
+    if (!selectedFile) {
+        alert("No file selected!");
+        return;
+    }
+
     startLoading();
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', selectedFile);
+
+    // Append User Instructions
+    const instructions = userInstructions ? userInstructions.value.trim() : "";
+    if (instructions) {
+        formData.append('user_instructions', instructions);
+    }
+
     await sendAuditRequest(formData);
 }
 
@@ -133,6 +205,13 @@ async function handlePasteAnalysis() {
     startLoading();
     const formData = new FormData();
     formData.append('xml_content', content);
+
+    // Append User Instructions
+    const instructions = userInstructions ? userInstructions.value.trim() : "";
+    if (instructions) {
+        formData.append('user_instructions', instructions);
+    }
+
     await sendAuditRequest(formData);
 }
 
@@ -514,6 +593,9 @@ window.exitApp = function () {
     const mainTitle = document.querySelector('header h1');
     const elementsToPop = document.querySelectorAll('header .subtitle, main > section');
 
+    // 0. RESET FOUC Prevention Class
+    document.documentElement.classList.remove('skip-landing');
+
     // 1. Prepare Transitions
     // Fade out main content (reverse pop)
     elementsToPop.forEach(el => {
@@ -590,6 +672,10 @@ window.exitApp = function () {
 
         // Restart Loader Animation?
         initAIGlobe(); // Restart loop
+
+        // RESET SESSION & URL
+        sessionStorage.removeItem('seenLanding');
+        window.history.replaceState(null, '', '/');
     }, 800);
 }
 
@@ -656,28 +742,28 @@ function renderResults(data) {
             <div class="summary-details">
                 <!-- Stats Grid -->
                 <div class="stats-grid">
-                    <div class="stat-pill">
+                    <div class="stat-pill" data-category="Critical" onclick="filterStats('Critical')" style="cursor: pointer;">
                         <div class="stat-icon red"><i class="fa-solid fa-shield-virus"></i></div>
                         <div class="stat-text">
                             <h4>${stats.critical_fixes || 0}</h4>
                             <p>Critical Fixes</p>
                         </div>
                     </div>
-                    <div class="stat-pill">
+                    <div class="stat-pill" data-category="Formatting" onclick="filterStats('Formatting')" style="cursor: pointer;">
                         <div class="stat-icon yellow"><i class="fa-solid fa-triangle-exclamation"></i></div>
                         <div class="stat-text">
                             <h4>${stats.formatting_issues || 0}</h4>
                             <p>Formatting</p>
                         </div>
                     </div>
-                    <div class="stat-pill">
+                    <div class="stat-pill" data-category="Connected" onclick="filterStats('Connected')" style="cursor: pointer;">
                         <div class="stat-icon green"><i class="fa-solid fa-link"></i></div>
                         <div class="stat-text">
                             <h4>${stats.connected_issues || 0}</h4>
                             <p>Connected</p>
                         </div>
                     </div>
-                    <div class="stat-pill">
+                    <div class="stat-pill" data-category="Fixed Links" onclick="filterStats('Fixed Links')" style="cursor: pointer;">
                         <div class="stat-icon blue"><i class="fa-solid fa-link-slash"></i></div>
                         <div class="stat-text">
                             <h4>${stats.broken_links || 0}</h4>
@@ -763,6 +849,9 @@ function renderResults(data) {
         }
     }, 100);
 
+    // --- Interactive Stats Filters ---
+    setupStatsFilters(report.issues || []);
+
     issuesList.innerHTML = '';
     const issues = report.issues || [];
 
@@ -777,11 +866,9 @@ function renderResults(data) {
                 card.style.cursor = 'pointer';
                 card.title = `Click to view at line ${issue.lineNumber}`;
                 card.onclick = () => {
-                    showDiffView();
-                    // Small delay to ensure editor is ready
-                    setTimeout(() => {
-                        highlightIssueLine(issue.lineNumber);
-                    }, 500);
+                    showDiffView(() => {
+                        highlightIssueLine(issue);
+                    });
                 };
             }
 
@@ -894,7 +981,7 @@ function formatXML(xml) {
 // Global Diff Editor Instance
 let diffEditor;
 
-function showDiffView() {
+function showDiffView(onReady) {
     const modal = document.getElementById('diff-modal');
     modal.classList.remove('hidden');
 
@@ -904,16 +991,18 @@ function showDiffView() {
                 automaticLayout: true,
                 theme: 'vs-dark',
                 originalEditable: false,
-                readOnly: true, // User reviews, doesn't edit right now? Or allow edit? Let's keep readOnly for now.
+                readOnly: true,
                 renderSideBySide: true,
-                ignoreTrimWhitespace: false, // We format manually now, so whitespace matters for nice view
+                ignoreTrimWhitespace: false,
                 renderIndicators: false
             });
             setModel();
+            if (onReady) onReady();
         });
     } else {
         setModel();
         setTimeout(() => diffEditor.layout(), 50); // Resize fix
+        if (onReady) onReady();
     }
 
     function setModel() {
@@ -928,43 +1017,22 @@ function showDiffView() {
             modified: modifiedModel
         });
     }
-
-    // Helper: Highlight Line
-    window.highlightIssueLine = function (line) {
-        if (!diffEditor) return;
-        const originalEditor = diffEditor.getOriginalEditor();
-
-        // Reveal line
-        originalEditor.revealLineInCenter(line);
-
-        // Decorate line
-        const decorations = [{
-            range: new monaco.Range(line, 1, line, 1),
-            options: {
-                isWholeLine: true,
-                className: 'issue-highlight-line',
-                glyphMarginClassName: 'issue-highlight-glyph'
-            }
-        }];
-
-        // Save decorations to clear later if needed (optional)
-        window.issueDecorations = originalEditor.deltaDecorations([], decorations);
-    }
-
-    // Bind Download Button in Modal
-    const modalDlBtn = document.getElementById('modal-download-btn');
-    const sourceName = sourceNameDisplay.innerText.replace(" file.xml", "").trim() || "process.xml";
-    // sourceName selector gets inner text which includes icon? 
-    // "file.xml" is hardcoded in initial HTML but updated in renderResults via innerHTML
-
-    // Get clean filename
-    const cleanName = sourceNameDisplay.innerText.trim();
-
-    modalDlBtn.onclick = () => {
-        triggerDownload(cleanName, window.tempCorrectedXML);
-        closeDiffView();
-    };
 }
+
+// Bind Download Button in Modal
+const modalDlBtn = document.getElementById('modal-download-btn');
+const sourceName = sourceNameDisplay.innerText.replace(" file.xml", "").trim() || "process.xml";
+// sourceName selector gets inner text which includes icon? 
+// "file.xml" is hardcoded in initial HTML but updated in renderResults via innerHTML
+
+// Get clean filename
+const cleanName = sourceNameDisplay.innerText.trim();
+
+modalDlBtn.onclick = () => {
+    triggerDownload(cleanName, window.tempCorrectedXML);
+    closeDiffView();
+};
+
 
 window.closeDiffView = function () {
     document.getElementById('diff-modal').classList.add('hidden');
@@ -1182,6 +1250,87 @@ window.onNodeClick = function (nodeId) {
     if (node) {
         showNodeDetails(node);
     }
+}
+
+// --- 7. Stats Filtering System ---
+// --- 7. Stats Filtering System ---
+// Make generic to access all issues globally or pass them in
+let currentIssues = [];
+
+window.setupStatsFilters = function (issues) {
+    currentIssues = issues || [];
+};
+
+window.filterStats = function (category) {
+    console.log("Filtering stats for:", category);
+    console.log("Current Issues Count:", currentIssues.length);
+
+    let filtered = currentIssues;
+
+    // Toggle Active Class using data-category
+    const pills = document.querySelectorAll('.stat-pill');
+    pills.forEach(p => {
+        if (p.dataset.category === category) {
+            p.classList.add('active-filter');
+        } else {
+            p.classList.remove('active-filter');
+        }
+    });
+
+    if (category !== 'All') {
+        if (category === 'Critical') {
+            filtered = currentIssues.filter(i => (i.severity && i.severity === 'High') || (i.category && i.category === 'Critical'));
+        } else if (category === 'Formatting') {
+            filtered = currentIssues.filter(i => (i.category && i.category === 'Formatting') || (i.title && i.title.includes('Format')));
+        } else if (category === 'Connected') {
+            filtered = currentIssues.filter(i => (i.category && (i.category === 'Connected' || i.category === 'Logic')));
+        } else if (category === 'Fixed Links') {
+            filtered = currentIssues.filter(i => (i.category && i.category === 'Link'));
+        }
+    }
+
+    // Render Filtered List
+    const listContainer = document.getElementById('issues-list');
+    listContainer.innerHTML = '';
+
+    console.log("Filtered Count:", filtered.length);
+
+    if (filtered.length === 0) {
+        listContainer.innerHTML = `<div class="issue-card"><h4>No ${category} Issues Displayed</h4><p>Select another category or view All.</p></div>`;
+    } else {
+        // Add Header to make it obvious
+        const header = document.createElement('h3');
+        header.innerText = `${category === 'All' ? 'All' : category} Issues (${filtered.length})`;
+        header.style.marginBottom = '1rem';
+        listContainer.appendChild(header);
+
+        filtered.forEach((issue, index) => {
+            const card = document.createElement('div');
+            card.className = `issue-card severity-${issue.severity || 'Medium'}`;
+
+            if (issue.lineNumber) {
+                card.style.cursor = 'pointer';
+                card.title = `Click to view at line ${issue.lineNumber}`;
+                card.onclick = () => {
+                    showDiffView(() => {
+                        if (window.highlightIssueLine) {
+                            highlightIssueLine(issue);
+                        }
+                    });
+                };
+            }
+
+            card.style.animationDelay = `${(index * 0.1)}s`;
+            const lineHtml = issue.lineNumber ? `<span class="line-tag" style="float: right; font-size: 0.8em; opacity: 0.7;">Line ${issue.lineNumber}</span>` : '';
+            card.innerHTML = `<div class="card-header"><h4>${issue.title}</h4>${lineHtml}</div><p>${issue.description}</p>`;
+            listContainer.appendChild(card);
+        });
+    }
+
+    // Scroll to results so user sees the change
+    setTimeout(() => {
+        listContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
 };
 
 function showNodeDetails(node) {
@@ -1221,3 +1370,165 @@ function showNodeDetails(node) {
 
     nodeProps.innerHTML = html;
 }
+
+// --- 9. UI Helpers ---
+window.toggleInstructions = function () {
+    const container = document.getElementById('instructions-container');
+    const btn = document.getElementById('toggle-instructions-btn');
+
+    if (container.classList.contains('hidden')) {
+        container.classList.remove('hidden');
+        btn.innerHTML = '<i class="fa-solid fa-chevron-up"></i> Hide Instructions';
+        btn.classList.add('active');
+    } else {
+        container.classList.add('hidden');
+        const userText = document.getElementById('user-instructions').value.trim();
+        if (userText) {
+            btn.innerHTML = '<i class="fa-solid fa-check"></i> Instructions Added';
+            btn.style.borderColor = 'var(--success)';
+            btn.style.color = 'var(--success)';
+        } else {
+            btn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Add Custom Instructions';
+            btn.style.borderColor = '';
+            btn.style.color = '';
+        }
+    }
+}
+
+window.addInstruction = function (text) {
+    const textarea = document.getElementById('user-instructions');
+    const existing = textarea.value.trim();
+
+    if (existing && !existing.includes(text)) {
+        textarea.value = existing + "\n\n" + text;
+    } else if (!existing) {
+        textarea.value = text;
+    }
+
+    const container = document.getElementById('instructions-container');
+    const btn = document.getElementById('toggle-instructions-btn');
+
+    if (container.classList.contains('hidden')) {
+        toggleInstructions();
+    }
+
+    // Highlight
+    textarea.style.borderColor = 'var(--primary)';
+    setTimeout(() => {
+        textarea.style.borderColor = '';
+    }, 500);
+}
+
+// --- 10. Session Persistence ---
+const startBtn = document.getElementById('start-btn');
+if (startBtn) {
+    startBtn.addEventListener('click', window.enterApp);
+}
+
+
+// --- Helper: Highlight Line (Global) ---
+// --- Helper: Highlight Line (Global) ---
+window.highlightIssueLine = function (issueOrLine) {
+    if (!diffEditor) {
+        console.warn("Diff Editor not ready for highlight");
+        return;
+    }
+    const originalEditor = diffEditor.getOriginalEditor();
+    const model = originalEditor.getModel();
+
+    let line = -1;
+
+    // Handle both old (line number only) and new (issue object) input
+    if (typeof issueOrLine === 'object' && issueOrLine !== null) {
+        const issue = issueOrLine;
+        const text = model.getValue();
+
+        // 1. Try Smart Highlight by Stage ID (metadata)
+        if (issue.metadata && issue.metadata.stage_id) {
+            const stageId = issue.metadata.stage_id;
+            // Search for stageid="THE_ID" in the FULL text (which is formatted)
+            // We use simple string matching or regex.
+            // Since the XML is formatted, we look for 'stageid="123"'
+
+            const regex = new RegExp(`stageid=["']${stageId}["']`);
+            const match = text.match(regex);
+
+            if (match) {
+                // Find line number of the match
+                // We can't use match.index directly to get line number easily without iterating
+                // Monaco model has helper?
+                const pos = model.getPositionAt(match.index);
+                line = pos.lineNumber;
+                console.log(`Found Stage ID ${stageId} at line ${line}`);
+            }
+        }
+
+        // 2. Fallback: Search by Stage Name extracted from Description/Title
+        if (line === -1) {
+            // Heuristic: Extract text inside single quotes
+            const extractName = (str) => {
+                if (!str) return null;
+                const match = str.match(/'([^']+)'/);
+                return match ? match[1] : null;
+            };
+
+            const extractedName = extractName(issue.description) || extractName(issue.title);
+
+            if (extractedName) {
+                console.log(`Searching for Stage Name: ${extractedName}`);
+                const regex = new RegExp(`name=["']${extractedName}["']`);
+                const match = text.match(regex);
+
+                if (match) {
+                    const pos = model.getPositionAt(match.index);
+                    line = pos.lineNumber;
+                    console.log(`Found Stage Name '${extractedName}' at line ${line}`);
+                }
+            }
+        }
+
+        // 3. Fallback: Snippet Matching (Raw Content)
+        if (line === -1 && issue.metadata && issue.metadata.snippet) {
+            const snippet = issue.metadata.snippet.replace(/\s+/g, '');
+            if (snippet.length > 5) { // Avoid matching very short snippets
+                const lineCount = model.getLineCount();
+                for (let i = 1; i <= lineCount; i++) {
+                    const lineContent = model.getLineContent(i).replace(/\s+/g, '');
+                    if (lineContent.includes(snippet)) {
+                        line = i;
+                        console.log(`Found Snippet match at line ${line}`);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 4. Last Result: Use provided line number (Likely inaccurate if formatted)
+        if (line === -1 && issue.lineNumber) {
+            console.warn("All search methods failed, using fallback line number.");
+            line = issue.lineNumber;
+        }
+
+    } else {
+        // Legacy: Just a number
+        line = issueOrLine;
+    }
+
+    if (line < 1) return;
+
+    // Reveal line
+    originalEditor.revealLineInCenter(line);
+
+    // Decorate line
+    const decorations = [{
+        range: new monaco.Range(line, 1, line, 1),
+        options: {
+            isWholeLine: true,
+            className: 'issue-highlight-line',
+            glyphMarginClassName: 'issue-highlight-glyph'
+        }
+    }];
+
+    // Save decorations to clear later if needed (optional)
+    window.issueDecorations = originalEditor.deltaDecorations(window.issueDecorations || [], decorations);
+};

@@ -1,0 +1,36 @@
+<process name="Broken Process" version="1.0" bpversion="6.0" narrative="Process with intentional logical errors for testing.">
+  <stage type="Start" name="Start" stageid="id_start">
+    <narrative>Start of the process.</narrative>
+    <onsuccess>id_calc1</onsuccess>
+  </stage>
+
+  <stage type="Calculation" name="Calculate Sum" stageid="id_calc1">
+    <narrative>Adds two numbers.</narrative>  
+    <onsuccess>id_dec1</onsuccess> 
+    <calculation expression="[Data1] + 1" stage="Data1" />
+  </stage>
+
+  <stage type="Data" name="Counter" stageid="id_data1">
+    <narrative>This is a variable, NOT a flow stage. Flow should never point here.</narrative>
+    <datatype>number</datatype>
+    <initialvalue>0</initialvalue>
+  </stage>
+
+  <stage type="Decision" name="Is Over 10?" stageid="id_dec1">
+    <narrative>Check value.</narrative>
+    <decision expression="[Counter] > 10" />
+    <ontrue>id_end</ontrue>
+    <onfalse>id_end</onfalse>
+  </stage>
+
+  <stage type="End" name="End" stageid="id_end">
+    <narrative>End of process.</narrative>
+  </stage>
+  
+  
+  <stage type="Action" name="Orphan Action" stageid="id_orphan">
+    <narrative>This stage is not connected to anything.</narrative>
+    <onsuccess>id_end</onsuccess>
+  </stage>
+
+</process>

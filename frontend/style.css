@@ -1008,3 +1008,50 @@ button:disabled,
     font-size: 0.8rem;
     opacity: 0.6;
 }
+
+/* Quick Prompt Chips */
+.chip {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0.4rem 0.8rem;
+    border-radius: 2rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.chip:hover {
+    background: var(--primary);
+    color: white;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px var(--primary-glow);
+    border-color: var(--primary);
+}
+
+.stat-pill.active-filter {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: var(--primary);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px var(--primary-glow);
+}
+
+/* --- FOUC PREVENTION --- */
+.skip-landing #landing-page {
+    display: none !important;
+}
+
+.skip-landing #main-app {
+    display: block !important;
+}
+
+/* Force visibility of popped elements immediately */
+.skip-landing #main-app header,
+.skip-landing #main-app main,
+.skip-landing #main-app section,
+.skip-landing .waiting-to-pop {
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+    animation: none !important;
+}

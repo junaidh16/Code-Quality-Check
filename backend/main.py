@@ -1,3 +1,8 @@
+import sys
+import os
+# Add parent directory to sys.path to allow importing 'agent'
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.staticfiles import StaticFiles
 import json
@@ -20,12 +25,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "../frontend")), name="static")
 
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse
 @app.get("/")
 async def root():
-    return RedirectResponse(url="/static/index.html")
+    return FileResponse(os.path.join(os.path.dirname(__file__), "../frontend/index.html"))
 
 # --- HELPER: Normalize XML ---
 def normalize_xml(xml_content):
@@ -41,7 +46,8 @@ def normalize_xml(xml_content):
 @app.post("/audit-process")
 async def audit_process(
     file: Union[UploadFile, str, None] = File(default=None),
-    xml_content: str = Form(default=None)
+    xml_content: str = Form(default=None),
+    user_instructions: str = Form(default=None) # Receive instructions
 ):
     if isinstance(file, str):
         file = None
@@ -66,8 +72,8 @@ async def audit_process(
     # Phase 1: Reviewer Agent
     # --- PARALLEL EXECUTION ---
     print(f"Starting Parallel Analysis for {source_name}...")
-    from agent_config import get_reviewer_agent
-    from flow_agent import get_chart_agent
+    from agent.reviewer_agent import get_reviewer_agent
+    from agent.flow_chart_agent import get_chart_agent
 
     flow_output_path = f"{work_dir}/corrected_process.xml"
     
@@ -82,6 +88,17 @@ async def audit_process(
         f"Save the fixed XML to '{flow_output_path}'."
         "Return a brief summary and analysis report."
     )
+    
+    if user_instructions:
+        print(f"Received User Instructions: {user_instructions}")
+        flow_prompt += (
+            f"\n\n*** USER CUSTOM INSTRUCTIONS ***\n"
+            f"{user_instructions}\n"
+            f"**********************************\n"
+            f"IMPORTANT: The user has provided specific instructions above. "
+            f"You MUST prioritize these instructions. "
+            f"If they ask for specific changes (renaming, validation, checking), YOU MUST IMPLEMENT THEM in the corrected XML and reporting."
+        )
     
     # NOTE: Chart agent reads INPUT directly to avoid waiting for output
     chart_prompt = (
@@ -124,8 +141,8 @@ async def audit_process(
             graph_data = json.loads(json_match.group(0))
     except Exception as e:
         print(f"Chart JSON Parse Error: {e}")
-        from xml_parser import extract_graph_data
-        graph_data = extract_graph_data(chart_input)
+        from agent.xml_parser import extract_graph_data
+        graph_data = extract_graph_data(input_path)
         
     # Parse Analysis Report
     analysis_data = {"score": 0, "issues": [], "summary": "Analysis complete."}
